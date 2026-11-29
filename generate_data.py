@@ -130,6 +130,32 @@ def get_cut(standards, ag, gender, course, std_ev, tier, era=None):
             continue
     return None
 
+def best_tier_by_age(rows, course, std_ev, standards):
+    """Highest tier achieved in each age group, graded against that age group's
+    standards in the era of each swim. Returns [{ag, tier, time, date}] oldest AG first."""
+    out = {}
+    for _, r in rows.iterrows():
+        d = r["date"]
+        t = float(r["time_s"])
+        sag = age_group(age_at_date(ATHLETE_DOB, d))
+        era = era_for_date(d)
+        rank = None
+        for i, tier in enumerate(TIER_ORDER):
+            cut = get_cut(standards, sag, ATHLETE_GENDER, course, std_ev, tier, era=era)
+            if cut and t <= cut:
+                rank = i
+                break
+        if rank is None:
+            continue
+        prev = out.get(sag)
+        if prev is None or rank < prev["_r"] or (rank == prev["_r"] and t < prev["time"]):
+            out[sag] = {"ag": sag, "tier": TIER_ORDER[rank], "time": round(t, 2), "date": str(d), "_r": rank}
+    ag_order = ["10&U", "11-12", "13-14", "15-16", "17-18"]
+    res = sorted(out.values(), key=lambda x: ag_order.index(x["ag"]))
+    for x in res:
+        x.pop("_r")
+    return res
+
 def season_label(start_year: int) -> str:
     return f"{start_year}–{str(start_year + 1)[2:]} SC"
 
@@ -356,6 +382,7 @@ def main():
             "pb":          pb_time,
             "tier":        earned_t,        # tier earned when PB was set (age-appropriate standards)
             "currentTier": current_t,       # same PB at current 15-16/2024-28 standards (None = below B)
+            "bestByAge":   best_tier_by_age(rows, "SCY", std_ev, standards),
             "trend":       trend,
             "cuts":        all_cuts,
             "next":  {
@@ -597,6 +624,7 @@ def main():
             "date":        str(pb_d),
             "tier":        earned_lcm,
             "currentTier": current_lcm_t,
+            "bestByAge":   best_tier_by_age(grp, "LCM", std_ev, standards) if std_ev else [],
         }
 
     # Build lcmEvents list (events that have both a PB and standards entry)
@@ -631,6 +659,7 @@ def main():
             "date":        pb_info["date"],
             "tier":        earned_t,
             "currentTier": current_15_16,
+            "bestByAge":   pb_info.get("bestByAge", []),
             "bbQual":      bb_qual,
             "cuts":        all_cuts,
             "next":        {

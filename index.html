@@ -76,22 +76,33 @@ const TierChip = ({ tier, size = 'md' }) => {
   return <span className="tier-chip" style={{background:t.color,color:t.fg,fontSize:sz.fs,padding:sz.pad,height:sz.h,minWidth:sz.h+4}}>{t.label}</span>;
 };
 
-// Shows earned tier chip; if currentTier differs (e.g. PB set at 13-14), shows both with label
+// Current tier: PB graded against today's age-group standards (drives Next / Gap)
 const TierBadge = ({ ev, size = 'md' }) => {
   if (!ev) return null;
-  const earned  = ev.tier;
-  const current = ev.currentTier;
-  const same    = !current || current === earned;
-  if (same) return <TierChip tier={earned} size={size}/>;
+  const cur  = ev.currentTier;
+  const tip  = (ev.bestByAge || []).map(b => `${b.ag}: ${b.tier}`).join(' · ');
   return (
-    <span title={`Earned ${earned} when set · Now ${current || '<B'} at 15-16`}
-          style={{display:'inline-flex',alignItems:'center',gap:2}}>
-      <TierChip tier={earned} size={size}/>
-      <span className="mono" style={{fontSize:7,color:'var(--muted-2)',lineHeight:1}}>›15-16</span>
-      {current
-        ? <TierChip tier={current} size={size}/>
-        : <span className="mono" style={{fontSize:size==='sm'?8:9,color:'var(--muted-2)'}}>&lt;B</span>
-      }
+    <span title={tip ? `Best by age — ${tip}` : undefined} style={{display:'inline-flex'}}>
+      {cur
+        ? <TierChip tier={cur} size={size}/>
+        : <span className="mono" style={{fontSize:size==='sm'?9:10,color:'var(--muted-2)'}}>&lt;B</span>}
+    </span>
+  );
+};
+
+// Highest tier achieved within each age group (graded at that age group's standards)
+const AgeBests = ({ ev, size = 'sm' }) => {
+  const list = ev?.bestByAge || [];
+  if (!list.length) return <span className="mono muted" style={{fontSize:10}}>—</span>;
+  return (
+    <span style={{display:'inline-flex',alignItems:'center',gap:8,flexWrap:'wrap'}}>
+      {list.map(b => (
+        <span key={b.ag} title={`${b.ag}: ${b.tier} · ${fmtT(b.time)} · ${b.date}`}
+              style={{display:'inline-flex',alignItems:'center',gap:3}}>
+          <span className="mono" style={{fontSize:9,color:'var(--muted)'}}>{b.ag}</span>
+          <TierChip tier={b.tier} size={size}/>
+        </span>
+      ))}
     </span>
   );
 };
@@ -415,8 +426,8 @@ const StrokeOverview = ({ onEvent, onTab, course }) => {
       {/* Standards Readiness — AA / AAA / Sectional focus now that BB is mostly behind him */}
       {(() => {
         const totalEvents = events.length;
-        const aaPlus  = events.filter(e => ['AA','AAA','AAAA'].includes(e.tier)).length;
-        const aaaPlus = events.filter(e => ['AAA','AAAA'].includes(e.tier)).length;
+        const aaPlus  = events.filter(e => ['AA','AAA','AAAA'].includes(e.currentTier)).length;
+        const aaaPlus = events.filter(e => ['AAA','AAAA'].includes(e.currentTier)).length;
 
         const secData    = SD.sectionalStandards?.[course] || {};
         const secEvents  = events.filter(e => secData[e.ev]);
@@ -514,7 +525,7 @@ const StrokeOverview = ({ onEvent, onTab, course }) => {
         <div style={{borderLeft:'1px solid var(--line)',paddingLeft:20}}>
           <div className="kpi-label">TIER LADDER</div>
           <div style={{marginTop:10}}>
-            <TierLadderV2 tier={hero.tier} pb={hero.pb} nextCut={hero.next.cut}/>
+            <TierLadderV2 tier={hero.currentTier} pb={hero.pb} nextCut={hero.next.cut}/>
           </div>
           <div style={{marginTop:14,fontSize:11}}>
             {[
@@ -544,7 +555,7 @@ const StrokeOverview = ({ onEvent, onTab, course }) => {
                 {e.next.tier && <><span className="mono" style={{fontSize:10,color:'var(--muted)'}}>→</span><TierChip tier={e.next.tier} size="sm"/></>}
               </div>
               <div style={{marginTop:9}}>
-                <TierLadderV2 tier={e.tier} pb={e.pb} nextCut={e.next.cut}/>
+                <TierLadderV2 tier={e.currentTier} pb={e.pb} nextCut={e.next.cut}/>
               </div>
               <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr 60px',gap:8,marginTop:10,alignItems:'center'}}>
                 <div><div className="kpi-label">PB</div><div className="mono" style={{fontSize:14}}>{fmtT(e.pb)}</div></div>
@@ -566,7 +577,7 @@ const StrokeOverview = ({ onEvent, onTab, course }) => {
           </div>
           <table className="data">
             <thead><tr>
-              <th>Event</th><th className="num">PB</th><th>Tier</th><th>Next</th>
+              <th>Event</th><th className="num">PB</th><th>Now</th><th>Best by age</th><th>Next</th>
               <th className="num">Cut</th><th className="num">Gap</th><th className="num">90d</th><th>Trend</th>
             </tr></thead>
             <tbody>
@@ -578,6 +589,7 @@ const StrokeOverview = ({ onEvent, onTab, course }) => {
                     <td><StrokeDot stroke={e.stroke}/>{e.ev}</td>
                     <td className="num">{fmtT(e.pb)}</td>
                     <td><TierBadge ev={e} size="sm"/></td>
+                    <td><AgeBests ev={e}/></td>
                     <td>{e.next.tier ? <TierChip tier={e.next.tier} size="sm"/> : <span className="mono muted" style={{fontSize:10}}>top</span>}</td>
                     <td className="num muted">{e.next.cut ? fmtT(e.next.cut) : '—'}</td>
                     <td className="num" style={{color:'var(--signal)',fontWeight:600}}>{e.next.gap>0?`−${e.next.gap.toFixed(2)}`:'✓'}</td>
@@ -640,7 +652,7 @@ const EventDetail = ({ ev, onClose, course }) => {
           <div style={{display:'grid',gridTemplateColumns:'repeat(5,1fr)',border:'1px solid var(--line)'}}>
             {[
               ['PB', fmtT(e.pb), 'var(--ink)'],
-              ['TIER', e.tier, stroke.color],
+              ['TIER NOW', e.currentTier || '<B', stroke.color],
               ['NEXT CUT', e.next.cut ? fmtT(e.next.cut) : 'Top tier', 'var(--muted)'],
               ['GAP', e.next.gap>0 ? `−${e.next.gap.toFixed(2)}s` : 'Cut achieved', 'var(--signal)'],
               ['90d Δ', `${(e.trend||0).toFixed(1)}%`, e.trend<0?'var(--good)':'var(--signal)'],
@@ -650,6 +662,10 @@ const EventDetail = ({ ev, onClose, course }) => {
                 <div className="mono" style={{fontSize:18,color:c,fontWeight:500}}>{v}</div>
               </div>
             ))}
+          </div>
+          <div style={{display:'flex',alignItems:'center',gap:10}}>
+            <div className="kpi-label">BEST BY AGE GROUP</div>
+            <AgeBests ev={e} size="md"/>
           </div>
 
           {/* Chart */}
@@ -687,7 +703,7 @@ const EventDetail = ({ ev, onClose, course }) => {
                 {['B','BB','A','AA','AAA','AAAA'].map(tier => {
                   const t = SD.tiers.find(x=>x.key===tier);
                   const cut = e.cuts[tier];
-                  const isPb = tier === e.tier;
+                  const isPb = tier === e.currentTier;
                   return (
                     <div key={tier} style={{background:isPb?t?.color:'#fff',padding:'8px 10px',textAlign:'center'}}>
                       <div style={{fontSize:9,fontWeight:700,color:isPb?t?.fg:'var(--muted)',letterSpacing:'0.06em'}}>{tier}</div>
@@ -811,7 +827,7 @@ const QuickLookup = ({ onEvent, course }) => {
                     {fmtT(e.pb)}
                   </div>
                   <div style={{display:'flex',alignItems:'center',gap:5,flexWrap:'wrap'}}>
-                    <TierChip tier={e.tier} size="sm"/>
+                    <TierBadge ev={e} size="sm"/>
                     {e.next?.gap > 0 &&
                       <span className="mono" style={{fontSize:10,color:'var(--signal)',fontWeight:600}}>−{e.next.gap.toFixed(2)}s</span>}
                     {(!e.next?.gap || e.next.gap === 0) && e.next?.tier === null &&
@@ -1054,7 +1070,7 @@ const DeepAnalytics = ({ onEvent }) => {
           </div>
           <table className="data">
             <thead><tr>
-              <th>Event</th><th>Tier</th>
+              <th>Event</th><th>Now</th>
               {seasons.map(s=><th key={s} className="num" style={{color:s===selSeason?'var(--ink)':'var(--muted)'}}>{s}</th>)}
               <th className="num">Best ever</th>
             </tr></thead>
@@ -1064,7 +1080,7 @@ const DeepAnalytics = ({ onEvent }) => {
                 return (
                   <tr key={ev} style={{cursor:'pointer'}} onClick={()=>onEvent(ev)}>
                     <td><StrokeDot stroke={strokeOf(ev)} size={6}/><strong>{ev}</strong></td>
-                    <td>{e ? <TierChip tier={e.tier} size="sm"/> : null}</td>
+                    <td>{e ? <TierBadge ev={e} size="sm"/> : null}</td>
                     {seasons.map(s=>{
                       const t = SD.seasonPbs[s]?.[ev];
                       const isSelected = s === selSeason;
@@ -1286,7 +1302,7 @@ const Goals = ({ onEvent }) => {
               <div>
                 <div className="kpi-label">CURRENT PB</div>
                 <div className="mono" style={{fontSize:22,fontWeight:500,marginTop:2}}>{g.current ? fmtT(g.current) : '—'}</div>
-                {eData && <div style={{marginTop:2}}><TierChip tier={eData.tier}/></div>}
+                {eData && <div style={{marginTop:2}}><TierBadge ev={eData}/></div>}
               </div>
               <div>
                 <div className="kpi-label">TARGET</div>
@@ -1342,7 +1358,7 @@ const TimeStandards = ({ course }) => {
   // Current PBs for highlighting
   const pbMap = {};
   const eventList = course === 'LCM' ? (SD.lcmQualified?.events || []) : SD.events;
-  eventList.forEach(e => { pbMap[e.ev] = {time: e.pb, tier: e.tier}; });
+  eventList.forEach(e => { pbMap[e.ev] = {time: e.pb, tier: e.currentTier}; });
   // Also include live swims
   (SD.liveSwims || []).filter(s => s.course === course).forEach(s => {
     if (!pbMap[s.event] || s.time < pbMap[s.event].time) {
@@ -1449,7 +1465,7 @@ const SectionalStandards = ({ course }) => {
   // Current PBs for highlighting — same lookup pattern as Time Standards tab
   const pbMap = {};
   const eventList = course === 'LCM' ? (SD.lcmQualified?.events || []) : SD.events;
-  eventList.forEach(e => { pbMap[e.ev] = {time: e.pb, tier: e.tier}; });
+  eventList.forEach(e => { pbMap[e.ev] = {time: e.pb, tier: e.currentTier}; });
   (SD.liveSwims || []).filter(s => s.course === course).forEach(s => {
     if (!pbMap[s.event] || s.time < pbMap[s.event].time) {
       pbMap[s.event] = {time: s.time, tier: s.tier};
@@ -1612,6 +1628,34 @@ const Shell = ({ SD }) => {
 function mergeLiveIntoSD(data, live) {
   if (!live || !live.length) return;
 
+  const ORDER = ['AAAA','AAA','AA','A','BB','B'];   // fastest → slowest
+
+  // Re-grade an event's PB against today's cuts: sets currentTier and next {tier, cut, gap}
+  const regrade = (ev, cuts) => {
+    const cur = ORDER.find(t => cuts[t] && ev.pb <= cuts[t]) || null;
+    const nextTier = cur ? (ORDER[ORDER.indexOf(cur) - 1] || null) : 'B';
+    const nextCut  = nextTier ? (cuts[nextTier] ?? null) : null;
+    ev.currentTier = cur;
+    ev.next = {
+      tier: nextTier,
+      cut:  nextCut,
+      gap:  nextCut != null ? Math.max(0, Math.round((ev.pb - nextCut) * 100) / 100) : 0,
+    };
+  };
+
+  // Fold a live swim into the "best by age" list for the athlete's current age group
+  const noteAgeBest = (ev, s) => {
+    const ag = data.athlete?.ageGroup;
+    if (!s.tier || !ag || !ORDER.includes(s.tier)) return;
+    const list = ev.bestByAge ? [...ev.bestByAge] : [];
+    const entry = { ag, tier: s.tier, time: s.time, date: s.date };
+    const i = list.findIndex(b => b.ag === ag);
+    if (i < 0) list.push(entry);
+    else if (ORDER.indexOf(s.tier) < ORDER.indexOf(list[i].tier) ||
+             (s.tier === list[i].tier && s.time < list[i].time)) list[i] = entry;
+    ev.bestByAge = list;
+  };
+
   live.forEach(s => {
     // 1. Add to history so EventDetail race log shows the swim
     const alreadyIn = data.history.some(h =>
@@ -1638,9 +1682,15 @@ function mergeLiveIntoSD(data, live) {
       if (s.time < existing.pb) {
         existing.pb = s.time;
         if (s.tier) existing.tier = s.tier;
-        if (existing.next?.cut != null) {
+        const cuts = (existing.cuts && Object.keys(existing.cuts).length)
+          ? existing.cuts
+          : (data.currentStandards?.[s.course]?.[s.event] || {});
+        if (Object.keys(cuts).length) {
+          regrade(existing, cuts);
+        } else if (existing.next?.cut != null) {
           existing.next.gap = Math.max(0, Math.round((s.time - existing.next.cut) * 100) / 100);
         }
+        noteAgeBest(existing, s);
       }
     } else {
       // New event — add a minimal entry so it shows up in Quick Lookup grid
@@ -1650,8 +1700,11 @@ function mergeLiveIntoSD(data, live) {
         ev: s.event, stroke, course: s.course,
         pb: s.time, tier: s.tier || '',
         cuts, next: {tier: null, cut: null, gap: 0},
+        currentTier: null, bestByAge: [],
         trend: 0, live: true,
       };
+      if (Object.keys(cuts).length) regrade(newEv, cuts);
+      noteAgeBest(newEv, s);
       if (isLCM && data.lcmQualified) {
         data.lcmQualified.events = [...eventList, newEv];
       } else if (isSCY) {

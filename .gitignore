@@ -99,3 +99,6 @@ desktop.ini
 
 # Claude Code local config (optional - remove this line to commit)
 .claude/
+
+# Local Claude Code handoff notes (contains personal + server details; repo is public)
+CLAUDE.md
