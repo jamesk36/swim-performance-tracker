@@ -239,8 +239,8 @@ def main():
     print("Loading data files…")
     df_all = pd.read_excel(base / "graded_swim_data.xlsx")
     goals_df = pd.read_csv(base / "goals.csv")
-    standards = json.loads((base / "standards.json").read_text())
-    meets_data = json.loads((base / "meets.json").read_text()) if (base / "meets.json").exists() else {"meets": []}
+    standards = json.loads((base / "standards.json").read_text(encoding="utf-8"))
+    meets_data = json.loads((base / "meets.json").read_text(encoding="utf-8")) if (base / "meets.json").exists() else {"meets": []}
     print(f"  {len(df_all)} swims loaded, {len(meets_data['meets'])} meets in meets.json")
 
     # ── Resolve truncated meet names ─────────────────────────────────────────────
@@ -739,7 +739,7 @@ def main():
     sectional_path = base / "sectional_standards.json"
     sectional_standards = None
     if sectional_path.exists():
-        sec_data = json.loads(sectional_path.read_text())
+        sec_data = json.loads(sectional_path.read_text(encoding="utf-8"))
         sec_by_ag = sec_data.get("Sectional", {})
         sec_ag_data = sec_by_ag.get("Open", sec_by_ag.get(current_ag, {})).get(ATHLETE_GENDER, {})
         sectional_grid: dict = {"SCY": {}, "LCM": {}}
@@ -801,7 +801,7 @@ def main():
     }
 
     out_path = base / "swim_data.json"
-    with open(out_path, "w") as f:
+    with open(out_path, "w", encoding="utf-8") as f:
         json.dump(out, f, separators=(",", ":"), default=str)
 
     size_kb = out_path.stat().st_size / 1024
