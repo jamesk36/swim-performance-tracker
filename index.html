@@ -477,11 +477,10 @@ const StrokeOverview = ({ onEvent, onTab, course }) => {
               <tbody>
                 {priority.map(e => {
                   const sec  = secData[e.ev];
-                  // Sectional target: Bonus first, then Priority once Bonus is met
-                  const secT = !sec ? null
-                             : (sec.Bonus && e.pb > sec.Bonus) ? {label:'Bonus', cut:sec.Bonus}
-                             : (sec.Priority && e.pb > sec.Priority) ? {label:'Priority', cut:sec.Priority}
-                             : {label:'Priority', cut:sec.Priority ?? sec.Bonus, met:true};
+                  // Sectional target: the qualifying (Priority) cut. Bonus cuts only matter
+                  // once he has a qualifying time in another event, so they aren't shown here.
+                  const secCut = sec ? (sec.Priority ?? null) : null;
+                  const secT = secCut != null ? {cut:secCut, met:e.pb <= secCut} : null;
                   return (
                     <tr key={e.ev} style={{cursor:'pointer'}} onClick={()=>onEvent(e.ev)}>
                       <td><StrokeDot stroke={e.stroke}/>{e.ev}</td>
@@ -503,7 +502,7 @@ const StrokeOverview = ({ onEvent, onTab, course }) => {
                       {hasSec && (secT ? (
                         <>
                           <td className="num muted">
-                            <span style={{fontSize:9,letterSpacing:'0.04em',marginRight:6}}>{secT.label.toUpperCase()}</span>{fmtT(secT.cut)}
+                            {fmtT(secT.cut)}
                           </td>
                           <td className="num" style={{color:secT.met?'var(--good)':'var(--signal)',fontWeight:600}}>
                             {secT.met ? '✓' : `−${(e.pb - secT.cut).toFixed(2)}`}
