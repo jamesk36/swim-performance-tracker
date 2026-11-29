@@ -41,6 +41,27 @@ table.data td.num,table.data th.num{text-align:right;font-family:var(--mono);fon
 .ev-cell{background:#fff;transition:background 0.08s}
 .ev-cell.has-data{cursor:pointer}
 .ev-cell.has-data:hover{background:#F5F6F7}
+/* Current age-group column: boxed so "where he is now" stands out */
+table.data th.ag-cur,table.data td.ag-cur{border-left:2px solid var(--ink);border-right:2px solid var(--ink);background:#FFF8EC}
+table.data th.ag-cur{border-top:2px solid var(--ink);color:var(--ink);font-weight:700}
+table.data tbody tr:last-child td.ag-cur{border-bottom:2px solid var(--ink)}
+table.data tr:hover td.ag-cur{background:#FFF1D9}
+/* Print: only the sheet copied into #print-root is printed */
+#print-root{display:none}
+@media print{
+  @page{margin:12mm}
+  html,body{height:auto;background:#fff}
+  body.printing>#root{display:none}
+  body.printing>#print-root{display:block}
+  #print-root,#print-root *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #print-root table.data th{position:static}
+  #print-root table.data td{font-size:11px;padding:4px 7px}
+  #print-root table.data tr{break-inside:avoid}
+  #print-root thead{display:table-header-group}
+}
+.print-title{font-weight:800;font-size:16px;letter-spacing:-0.01em}
+.print-sub{font-family:var(--mono);font-size:10px;color:var(--muted);margin:2px 0 10px}
+.print-foot{font-size:9px;color:var(--muted);margin-top:8px;line-height:1.5}
 </style>
 </head>
 <body>
@@ -249,6 +270,25 @@ const TopBar = ({ title, course, onCourse }) => {
     </div>
   );
 };
+
+// Print one table as a clean sheet (browser print dialog → printer or "Save as PDF").
+// The table is copied into #print-root so the app's scrolling layout can't clip it.
+function printSheet(sourceId, title, sub, foot) {
+  const table = document.getElementById(sourceId)?.querySelector('table');
+  if (!table) return;
+  let pr = document.getElementById('print-root');
+  if (!pr) { pr = document.createElement('div'); pr.id = 'print-root'; document.body.appendChild(pr); }
+  pr.replaceChildren();
+  const add = (cls, text) => { if (!text) return; const d = document.createElement('div'); d.className = cls; d.textContent = text; pr.appendChild(d); };
+  add('print-title', title);
+  add('print-sub', sub);
+  pr.appendChild(table.cloneNode(true));
+  add('print-foot', foot);
+  const done = () => { document.body.classList.remove('printing'); pr.replaceChildren(); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  document.body.classList.add('printing');
+  window.print();
+}
 
 // ─── Tab: Stroke Overview ─────────────────────────────────────────────────────
 const StrokeOverview = ({ onEvent, onTab, course }) => {
@@ -462,15 +502,22 @@ const StrokeOverview = ({ onEvent, onTab, course }) => {
         const hasSec  = priority.some(e => secData[e.ev]);
         const dash = <span className="mono muted" style={{fontSize:10}}>—</span>;
         return (
-          <div className="panel">
+          <div className="panel" id="all-events-panel">
             <div style={{padding:'9px 14px',borderBottom:'1px solid var(--line)',display:'flex',alignItems:'center'}}>
               <div style={{fontWeight:700,fontSize:12}}>ALL EVENTS · {course}</div>
               <div className="mono muted" style={{fontSize:10,marginLeft:8}}>click row to open detail</div>
+              <div style={{flex:1}}/>
+              <button className="btn" onClick={() => printSheet(
+                'all-events-panel',
+                `${SD.athlete.name} · All Events · ${course === 'LCM' ? 'Long Course Meters' : 'Short Course Yards'}`,
+                `${SD.athlete.team} · age ${SD.athlete.age} (${curAg}) · PBs as of ${new Date().toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}`,
+                `Age-group columns show the best USA Swimming motivational tier reached in that age group; the boxed ${curAg} column is the PB graded against today's ${curAg} cuts. Next / Cut / Gap = next motivational tier. Sectional = CSRVIII Sectionals qualifying cut.`
+              )}>Print / Save PDF</button>
             </div>
             <table className="data">
               <thead><tr>
                 <th>Event</th><th className="num">PB</th>
-                {agCols.map(ag => <th key={ag} style={{textAlign:'center',color:ag===curAg?'var(--ink)':undefined}}>{ag}</th>)}
+                {agCols.map(ag => <th key={ag} className={ag===curAg?'ag-cur':undefined} style={{textAlign:'center'}}>{ag}</th>)}
                 <th style={{textAlign:'center'}}>Next</th><th className="num">Cut</th><th className="num">Gap</th>
                 {hasSec && <><th className="num">Sectional</th><th className="num">Gap</th></>}
               </tr></thead>
@@ -488,7 +535,7 @@ const StrokeOverview = ({ onEvent, onTab, course }) => {
                       {agCols.map(ag => {
                         const b = (e.bestByAge||[]).find(x => x.ag === ag);
                         return (
-                          <td key={ag} style={{textAlign:'center'}}>
+                          <td key={ag} className={ag===curAg?'ag-cur':undefined} style={{textAlign:'center'}}>
                             {ag === curAg
                               ? <TierBadge ev={e} size="sm"/>
                               : b ? <span title={`${fmtT(b.time)} · ${b.date}`}><TierChip tier={b.tier} size="sm"/></span>
