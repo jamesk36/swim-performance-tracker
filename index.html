@@ -1734,6 +1734,24 @@ function mergeLiveIntoSD(data, live) {
   }
 }
 
+// ─── Meet countdown refresh ───────────────────────────────────────────────────
+// daysAway in swim_data.json is frozen at generation time; recompute it from each
+// meet's startDate against today so the countdown stays right between data pushes.
+function refreshMeetDates(data, now = new Date()) {
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const daysTo = iso => {
+    const [y, m, d] = String(iso).split('-').map(Number);
+    return Math.round((Date.UTC(y, m - 1, d) - today) / 86400000);
+  };
+  const upcoming = (data.upcomingMeets || [])
+    .filter(m => m.startDate)
+    .map(m => ({ ...m, daysAway: daysTo(m.startDate) }))
+    .filter(m => m.daysAway >= 0)
+    .sort((a, b) => a.startDate.localeCompare(b.startDate));
+  data.upcomingMeets = upcoming;
+  data.nextMeet = upcoming[0] || null;
+}
+
 // ─── App root — loads swim_data.json ─────────────────────────────────────────
 const App = () => {
   const [SD, setSD] = useState(null);
@@ -1757,6 +1775,7 @@ const App = () => {
         else stillPending.push(s);
       });
       toRemove.forEach(id => fetch('/api/live-swims/'+id, {method:'DELETE'}).catch(()=>{}));
+      refreshMeetDates(data);
       data.liveSwims = stillPending;
       // Merge live swims into computed metrics so they flow into all tabs
       mergeLiveIntoSD(data, stillPending);
